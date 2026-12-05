@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,9 +30,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.waterreminder.ui.theme.WaterReminderTheme
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+
+val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
 
 class MainActivity : ComponentActivity() {
     private var resumeTick by mutableIntStateOf(0)
@@ -67,35 +77,66 @@ fun WaterApp(store: Store, tick: Int) {
     var editing by remember { mutableStateOf(false) }
     val week = remember(glasses, tick) { store.lastDays(7) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF0B1B3A), Color(0xFF0E6BA8), Color(0xFF1B2A49))
+    val backdrop = rememberLayerBackdrop {
+        drawRect(Color(0xFF0B1B3A))
+        drawContent()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Фон, который "видит" стекло: градиент и цветные пятна
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF0B1B3A), Color(0xFF0E6BA8), Color(0xFF1B2A49))
+                    )
                 )
+        ) {
+            Box(
+                Modifier
+                    .offset(x = (-60).dp, y = 120.dp)
+                    .size(320.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0x9938BDF8), Color.Transparent)),
+                        CircleShape
+                    )
             )
-    ) {
-        val p = profile
-        if (p == null || editing) {
-            ProfileScreen(initial = p) { saved ->
-                store.saveProfile(saved)
-                profile = saved
-                editing = false
-                WaterWidget.updateAll(context)
-            }
-        } else {
-            MainScreen(
-                profile = p,
-                glasses = glasses,
-                week = week,
-                onChange = {
-                    glasses = it.coerceAtLeast(0)
-                    store.setGlassesToday(glasses)
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 80.dp, y = 60.dp)
+                    .size(360.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0x99A78BFA), Color.Transparent)),
+                        CircleShape
+                    )
+            )
+        }
+
+        CompositionLocalProvider(LocalBackdrop provides backdrop) {
+            val p = profile
+            if (p == null || editing) {
+                ProfileScreen(initial = p) { saved ->
+                    store.saveProfile(saved)
+                    profile = saved
+                    editing = false
                     WaterWidget.updateAll(context)
-                },
-                onEdit = { editing = true }
-            )
+                }
+            } else {
+                MainScreen(
+                    profile = p,
+                    glasses = glasses,
+                    week = week,
+                    onChange = {
+                        glasses = it.coerceAtLeast(0)
+                        store.setGlassesToday(glasses)
+                        WaterWidget.updateAll(context)
+                    },
+                    onEdit = { editing = true }
+                )
+            }
         }
     }
 }
@@ -103,14 +144,27 @@ fun WaterApp(store: Store, tick: Int) {
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(28.dp)
-    Column(
-        modifier = modifier
+    val backdrop = LocalBackdrop.current
+    val base = if (backdrop != null) {
+        modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                vibrancy()
+                blur(8f.dp.toPx())
+                lens(8f.dp.toPx(), 16f.dp.toPx())
+            },
+            onDrawSurface = {
+                drawRect(Color.White.copy(alpha = 0.12f))
+            }
+        )
+    } else {
+        modifier
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x14FFFFFF))))
             .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x1AFFFFFF))), shape)
-            .padding(20.dp),
-        content = content
-    )
+    }
+    Column(modifier = base.padding(20.dp), content = content)
 }
 
 @Composable
